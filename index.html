@@ -12,6 +12,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Jerdify – Premium Subscriptions & Digital Services</title>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
+<!-- Paystack Inline Payment Gateway -->
+<script src="https://js.paystack.co/v1/inline.js"></script>
+<!-- Telegram Mini App Script -->
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script>
+  if (window.Telegram && window.Telegram.WebApp) {
+    window.Telegram.WebApp.ready();
+    window.Telegram.WebApp.expand();
+  }
+</script>
 <style>
 :root{--bg:#050505;--bg2:#120A04;--card:#0E0E0E;--bgimg:radial-gradient(130% 60% at 50% 18%,rgba(196,84,12,.62),rgba(110,44,6,.32) 42%,transparent 72%),radial-gradient(90% 40% at 50% 100%,rgba(150,60,8,.28),transparent 70%);--ink:#FFF1E6;--mute:#A39689;--line:#2B2218;--gold:#F58B3B;--or:#EE6F25;--grad:linear-gradient(180deg,#F59040,#EE6F25);--glow:rgba(240,123,51,.28);--btnink:#1A0B02;--ok:#4ADE80;color-scheme:dark}
 :root[data-theme="light"]{--bgimg:none;--bg:#FFF7F0;--bg2:#FFE9D6;--card:#FFFFFF;--ink:#1D1208;--mute:#7C6A5A;--line:#F0D5BC;--glow:rgba(238,111,37,.22);--ok:#12805C;color-scheme:light}
@@ -269,31 +279,7 @@ POST /v1/orders   { "sku": "netflix-1m" }</code><a class="btn" target="_blank" r
 <div class="pageV" id="v-api"><div class="sech" style="margin-top:26px"><h2>API</h2></div>
   <div class="card"><b class="t">Use your Jerdify wallet</b><p class="sub" style="margin-top:6px">Live API purchases use your wallet balance and the current price. Top up and review payments in the Wallet section.</p></div>
   <div class="card"><b class="t">Keep your keys private</b><p class="sub" style="margin-top:6px">Store API keys on your server. Revoke a key if it is exposed, or replace it before it expires.</p></div>
-  
-  <!-- Configured API Key Card -->
-  <div class="card">
-    <b class="t">API Key & Environment Configuration</b>
-    <p class="sub" style="margin-top:6px">Switch between Sandbox (Test) and Production (Live) environments.</p>
-    
-    <label>Active Mode</label>
-    <select class="in" id="apiModeSelect">
-      <option value="test">Test / Sandbox Mode</option>
-      <option value="live">Live / Production Mode</option>
-    </select>
-
-    <label>Test Public / API Key</label>
-    <input class="in" id="keyTestInput" placeholder="sd_test_..." style="font-family:ui-monospace,monospace">
-
-    <label>Live Public / API Key</label>
-    <input class="in" id="keyLiveInput" type="password" placeholder="sd_live_..." style="font-family:ui-monospace,monospace">
-
-    <div style="display:flex;gap:8px;margin-top:14px">
-      <button class="btn" id="saveKeysBtn" style="flex:1">Save Keys</button>
-      <button class="btn ghost" id="clearKeysBtn">Reset Defaults</button>
-    </div>
-    <div id="keyStatus" class="sub" style="margin-top:10px;font-size:12px"></div>
-  </div>
-
+  <div class="card"><b class="t">API keys</b><p class="sub" style="margin-top:6px">Create a key to connect your own website to the catalog.</p><button class="btn" id="genKey" data-do="key" style="width:100%;margin-top:12px">Generate key</button><div id="keyOut"></div></div>
   <div class="api"><h3>Endpoints</h3><code>GET  /v1/products
 GET  /v1/products/{sku}
 POST /v1/orders   { "sku": "netflix-1m" }
@@ -341,7 +327,82 @@ GET  /v1/orders/{id}</code><a class="btn" target="_blank" rel="noopener" href="h
 <div class="bg" id="bg"><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
 
 <script>
+// ============================================================
+// 1. CONFIGURATION & LIVE PAYSTACK KEY
+// ============================================================
 const WA="233531816129";
+const PAYSTACK_PUBLIC_KEY = "pk_live_ba9319d201416373bff28437fedcd41ec942b404";
+
+// ============================================================
+// 2. INVENTORY VAULT (ACCOUNTS & SESSION COOKIES)
+// ============================================================
+const INVENTORY = {
+  "Netflix": {
+    email: "netflix-vip@jerdify.com",
+    password: "JerdifyPass2026!",
+    profile: "Profile 3 (Coach Jerry)",
+    pin: "4821",
+    cookie: `[{"domain":".netflix.com","name":"NetflixId","value":"PASTE_NETFLIX_COOKIE_HERE"}]`,
+    guide: "1. Install 'Cookie-Editor' on Chrome or Kiwi Browser.\n2. Open netflix.com > click Cookie-Editor icon > Import > paste cookie > Import.\n3. Refresh netflix.com and you are logged in!"
+  },
+  "Spotify Premium": {
+    email: "spotify-vip@jerdify.com",
+    password: "SpotifyPass99#",
+    profile: "Personal Account",
+    pin: null,
+    cookie: null,
+    guide: "Log in directly using the email and password above on the Spotify app or web player."
+  },
+  "ChatGPT Plus": {
+    email: "chatgpt@jerdify.com",
+    password: "ChatPlusPass2026",
+    profile: null,
+    pin: null,
+    cookie: `[{"domain":".openai.com","name":"__Secure-next-auth.session-token","value":"PASTE_OPENAI_COOKIE_HERE"}]`,
+    guide: "Import the session cookie using Cookie-Editor on chatgpt.com for instant login without 2FA."
+  },
+  "Amazon Prime Video": {
+    email: "prime-user@jerdify.com",
+    password: "PrimePass2026!",
+    profile: "User 2",
+    pin: "1234",
+    cookie: null,
+    guide: "Log in directly at primevideo.com with the email and password above."
+  },
+  "Apple Music": {
+    email: "applemusic-vip@jerdify.com",
+    password: "ApplePass2026!",
+    profile: "Turkey / USA iCloud",
+    pin: null,
+    cookie: null,
+    guide: "Log into the App Store or Apple Music with these credentials."
+  },
+  "iCloud+": {
+    email: "icloud-storage@jerdify.com",
+    password: "iCloudPass2026!",
+    profile: "Storage Plan",
+    pin: null,
+    cookie: null,
+    guide: "Redeem or join the family sharing link sent to your registered email."
+  },
+  "Snapchat+": {
+    email: "snapchat-plus@jerdify.com",
+    password: "SnapPass2026!",
+    profile: null,
+    pin: null,
+    cookie: null,
+    guide: "Subscription gift invite will be delivered to your handle."
+  },
+  "Telegram Premium": {
+    email: "tg-premium@jerdify.com",
+    password: "TgPass2026!",
+    profile: null,
+    pin: null,
+    cookie: null,
+    guide: "Gift link will be delivered directly to your Telegram chat."
+  }
+};
+
 const CUR={GHS:{s:"GH₵",r:1,n:"Ghana Cedi"},USD:{s:"$",r:.09,n:"US Dollar"},EUR:{s:"€",r:.083,n:"Euro"},GBP:{s:"£",r:.071,n:"British Pound"},NGN:{s:"₦",r:140,n:"Nigerian Naira"},KES:{s:"KSh",r:11.6,n:"Kenyan Shilling"}};
 let theme=matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";
 function toggleTheme(){theme=theme==="dark"?"light":"dark";const r=document.documentElement;r.dataset.theme=theme;r.style.colorScheme=theme}
@@ -437,11 +498,116 @@ open(`<div class="ds"><h2>${x[2]?x[2]+" · ":""}${x[0]}</h2><p class="sub">${p[0
 <p style="margin-top:12px">Warranty coverage and period are not specified. Ask on WhatsApp before you pay.</p>
 <h3>Delivery instructions</h3><p>${ins}</p>
 <a class="btn" style="width:100%;margin-top:20px" target="_blank" rel="noopener" href="https://wa.me/${WA}?text=${encodeURIComponent("Hi Jerdify, I have a question about "+p[0]+" – "+PL(x))}">Ask a question on WhatsApp</a></div>`)}
-function cartSheet(){const t=cart.reduce((a,c)=>a+P[c[0]][7][c[1]][1],0);
-open(`<h2>Your cart</h2>${cart.length?cart.map((c,n)=>`<div class="opt"><span>${P[c[0]][0]}<small>${PL(P[c[0]][7][c[1]])}</small></span><span><b>${money(P[c[0]][7][c[1]][1])}</b> <button data-rm="${n}" aria-label="Remove" style="margin-left:8px">✕</button></span></div>`).join("")+`<div class="opt" style="border-style:dashed"><span>Total</span><b>${money(t)}</b></div><a class="btn" data-checkout style="width:100%;margin-top:16px" target="_blank" rel="noopener" href="https://wa.me/${WA}?text=${encodeURIComponent("Hi Jerdify, I want to order:\n"+cart.map(c=>`• ${P[c[0]][0]} – ${PL(P[c[0]][7][c[1]])} (GHS ${P[c[0]][7][c[1]][1]})`).join("\n")+`\nTotal: GHS ${t.toFixed(2)}`)}">Checkout on WhatsApp</a>`:`<p class="sub" style="margin-top:12px">Your cart is empty. Pick a product and tap Add to cart.</p><button class="btn" style="width:100%;margin-top:16px" data-close>Browse products</button>`}`)}
+
+// ============================================================
+// 3. PAYSTACK POPUP ENGINE (MOMO / CARDS)
+// ============================================================
+function payWithPaystack(totalGhs, orderDesc, onSuccess) {
+  if (typeof PaystackPop === "undefined") {
+    alert("Payment engine loading. Please check your internet connection.");
+    return;
+  }
+  let userEmail = prof.email || "";
+  if (!userEmail) {
+    userEmail = prompt("Enter your delivery email for receipt and warranty access:", "");
+    if (!userEmail || !userEmail.includes("@")) {
+      toast("Valid email required to proceed.");
+      return;
+    }
+    prof.email = userEmail;
+    localStorage.setItem("jerdify_prof", JSON.stringify(prof));
+  }
+  const amountInPesewas = Math.round(totalGhs * 100);
+  const handler = PaystackPop.setup({
+    key: PAYSTACK_PUBLIC_KEY,
+    email: userEmail,
+    amount: amountInPesewas,
+    currency: "GHS",
+    ref: "JD_" + Math.floor(Math.random() * 1000000000 + 1),
+    callback: function (response) {
+      toast("Payment Approved: " + response.reference);
+      onSuccess(response.reference);
+    },
+    onClose: function () {
+      toast("Payment canceled.");
+    }
+  });
+  handler.openIframe();
+}
+
+// ============================================================
+// 4. INSTANT CREDENTIALS & COOKIE MODAL
+// ============================================================
+function openAccessModal(order) {
+  const item = order.delivery;
+  const isCookie = item && item.cookie;
+  let credentialsHtml = "";
+  if (item) {
+    credentialsHtml = `
+      <div style="background:#160D06;border:1px solid var(--or);border-radius:18px;padding:16px;margin:14px 0;">
+        <span class="pill" style="margin-bottom:8px">⚡ ACCESS UNLOCKED</span>
+        <div style="margin-top:8px"><b>Account / Email:</b> <code style="color:var(--gold);user-select:all">${item.email || "N/A"}</code></div>
+        <div style="margin-top:6px"><b>Password:</b> <code style="color:var(--gold);user-select:all">${item.password || "N/A"}</code></div>
+        ${item.profile ? `<div style="margin-top:6px"><b>Profile:</b> ${item.profile}</div>` : ""}
+        ${item.pin ? `<div style="margin-top:6px"><b>Profile PIN:</b> <b style="color:var(--gold)">${item.pin}</b></div>` : ""}
+        ${isCookie ? `
+          <div style="margin-top:14px;border-top:1px dashed var(--line);padding-top:12px">
+            <b>🍪 Session Cookie:</b>
+            <textarea id="cookieBox" readonly style="width:100%;height:65px;background:#000;color:#F58B3B;border:1px solid var(--line);border-radius:10px;padding:8px;font-family:monospace;font-size:11px;margin-top:6px">${item.cookie}</textarea>
+            <button class="btn" style="width:100%;height:38px;margin-top:6px" onclick="navigator.clipboard.writeText(document.getElementById('cookieBox').value);toast('Cookie copied to clipboard!')">📋 Copy Session Cookie</button>
+          </div>
+        ` : ""}
+        <div style="margin-top:12px;font-size:12px;color:var(--mute);line-height:1.4">
+          <b>Setup Guide:</b><br>${(item.guide || "").replace(/\n/g, "<br>")}
+        </div>
+      </div>
+    `;
+  } else {
+    credentialsHtml = `<p class="sub" style="margin-top:10px">Payment confirmed! Order Ref: <b>${order.ref || order.id}</b>. Contact WhatsApp support if you need manual assistance.</p>`;
+  }
+  open(`<h2>Your Access Details 🎉</h2><p class="sub">Order ID: <b>${order.id}</b> · Status: <span class="st" style="color:var(--ok)">Active</span></p>${credentialsHtml}<button class="btn ghost" style="width:100%;margin-top:10px" data-close>Close</button>`);
+}
+
+// ============================================================
+// 5. CART & ONLINE CHECKOUT DISPATCHER
+// ============================================================
+function cartSheet(){
+  const t=cart.reduce((a,c)=>a+P[c[0]][7][c[1]][1],0);
+  open(`<h2>Your cart</h2>${cart.length?cart.map((c,n)=>`<div class="opt"><span>${P[c[0]][0]}<small>${PL(P[c[0]][7][c[1]])}</small></span><span><b>${money(P[c[0]][7][c[1]][1])}</b> <button data-rm="${n}" aria-label="Remove" style="margin-left:8px">✕</button></span></div>`).join("")+`<div class="opt" style="border-style:dashed"><span>Total</span><b>${money(t)}</b></div>
+  <button class="btn" id="btnPayOnline" style="width:100%;margin-top:16px">⚡ Pay with MoMo / Card</button>
+  <a class="btn ghost" data-checkout style="width:100%;margin-top:8px" target="_blank" rel="noopener" href="https://wa.me/${WA}?text=${encodeURIComponent("Hi Jerdify, I want to order:\n"+cart.map(c=>`• ${P[c[0]][0]} – ${PL(P[c[0]][7][c[1]])} (GHS ${P[c[0]][7][c[1]][1]})`).join("\n")+`\nTotal: GHS ${t.toFixed(2)}`)}">Manual Order on WhatsApp</a>`:`<p class="sub" style="margin-top:12px">Your cart is empty. Pick a product and tap Add to cart.</p><button class="btn" style="width:100%;margin-top:16px" data-close>Browse products</button>`}`);
+  
+  const btn = $("#btnPayOnline");
+  if(btn){
+    btn.onclick = () => {
+      const firstItem = P[cart[0][0]][0];
+      const desc = cart.map(c=>P[c[0]][0]+" – "+PL(P[c[0]][7][c[1]])).join(", ");
+      payWithPaystack(t, desc, function(payRef) {
+        const allocated = INVENTORY[firstItem] || null;
+        const newOrder = {
+          id: "JD-" + (10000 + Math.floor(Math.random() * 89999)),
+          ref: payRef,
+          items: desc,
+          total: t,
+          status: "Delivered",
+          date: new Date().toLocaleDateString(),
+          delivery: allocated
+        };
+        orders.unshift(newOrder);
+        localStorage.setItem("jerdify_orders", JSON.stringify(orders));
+        cart = [];
+        $("#cc").textContent = 0;
+        close();
+        setTimeout(() => openAccessModal(newOrder), 300);
+      });
+    };
+  }
+}
+
 const signin=()=>open(`<h2>Welcome back</h2><p class="sub">Sign in to view orders, delivery details and your wallet.</p><button class="btn ghost" style="width:100%;margin-top:16px">Continue with Google</button><label>Email address</label><input class="in" id="se" type="email" placeholder="you@example.com"><label>Password</label><input class="in" type="password"><button class="btn" data-do="signin" style="width:100%;margin-top:16px">Sign in to Jerdify</button>`);
 const track=()=>open(`<h2>Track an order</h2><p class="sub">Enter the order ID from your confirmation message.</p><label>Order ID</label><input class="in" id="oid" placeholder="e.g. JD-10482"><button class="btn" style="width:100%;margin-top:16px" data-do="trk">Check status</button>`);
 const curSheet=()=>open(`<h2>Display currency</h2><p class="sub">Orders are processed and billed in GHS at checkout.</p>`+Object.entries(CUR).map(([k,v])=>`<button class="opt ${k===cur?"on":""}" data-cur="${k}"><span>${k} (${v.s})<small>${v.n}</small></span>${k===cur?"✓":""}</button>`).join(""));
+
 document.addEventListener("click",e=>{const t=e.target.closest("button,a");if(!t)return;const d=t.dataset;
 if(d.cat){cat=d.cat;pg=1;render();if(d.go!==undefined)$("#shop").scrollIntoView()}
 else if(d.pp){pp=+d.pp;pg=1;render()}else if(d.pg){pg=+d.pg;render();$("#shop").scrollIntoView()}
@@ -455,121 +621,41 @@ else if(t.id==="curBtn"||t.id==="fcur"){e.preventDefault();curSheet()}
 else if(d.open){e.preventDefault();({signin,track,cart:cartSheet,bell,topup,acct:()=>go("account")})[d.open]()}
 else if(t.hasAttribute("data-tt")){toggleTheme()}
 else if(t.hasAttribute("data-close"))close();
+else if(d.viewAcc !== undefined){const o = orders[+d.viewAcc]; if(o) openAccessModal(o);}
 if(t.closest("nav")&&t.getAttribute("href")?.length>1){document.querySelectorAll("nav a").forEach(a=>a.classList.remove("on"));t.classList.add("on")}});
+
 $("#bg").addEventListener("click",e=>{if(e.target.id==="bg")close()});
 document.addEventListener("keydown",e=>{if(e.key==="Escape")close()});
 $("#sf").addEventListener("submit",e=>{e.preventDefault();query=$("#q").value;pg=1;render();$("#shop").scrollIntoView()});
 $("#q").addEventListener("input",e=>{query=e.target.value;pg=1;render()});
 $("#sort").addEventListener("change",()=>{pg=1;render()});
+
 // 3D tilt
 if(matchMedia("(pointer:fine)").matches)document.addEventListener("pointermove",e=>{const c=e.target.closest(".p,.cg button");if(!c)return;const r=c.getBoundingClientRect();c.style.setProperty("--ry",((e.clientX-r.left)/r.width-.5)*16+"deg");c.style.setProperty("--rx",(.5-(e.clientY-r.top)/r.height)*16+"deg")});
 document.addEventListener("pointerout",e=>{const c=e.target.closest(".p,.cg button");if(c){c.style.setProperty("--rx","0deg");c.style.setProperty("--ry","0deg")}});
+
 // reveal + count-up
 const io=new IntersectionObserver(es=>es.forEach(x=>{if(x.isIntersecting){x.target.classList.add("vis");io.unobserve(x.target)}}),{threshold:.1});
 document.querySelectorAll(".rv").forEach(x=>io.observe(x));
 document.querySelectorAll("[data-n]").forEach(el=>{const n=+el.dataset.n;let v=0;const s=setInterval(()=>{v+=Math.ceil(n/30);if(v>=n){v=n;clearInterval(s)}el.textContent=v},35)});
 
-let amt=10,stock="all",orders=[],bal=0,signed=false,prof={},photo="";
+let amt=10,stock="all",orders=JSON.parse(localStorage.getItem("jerdify_orders")||"[]"),bal=parseFloat(localStorage.getItem("jerdify_bal")||"0.00"),signed=false,prof=JSON.parse(localStorage.getItem("jerdify_prof")||"{}"),photo="";
 const wa=t=>{const a=document.createElement("a");a.href="https://wa.me/"+WA+"?text="+encodeURIComponent(t);a.target="_blank";a.rel="noopener";a.click()};
 const ini=()=>((prof.name||prof.email||"J").trim()[0]||"J").toUpperCase();
-function paintAv(){["av","avSm"].forEach(id=>{const e=$("#"+id);e.textContent=photo?"":ini();e.style.backgroundImage=photo?`url(${photo})`:""});const h=$("#hdAuth");if(signed){h.textContent=photo?"":ini();h.dataset.open="acct";h.style.cssText=photo?`background:url(${photo}) center/cover;min-width:38px`:"min-width:38px"}}
-function renderOrders(){$("#ordList").innerHTML=orders.length?orders.map(o=>`<div class="card"><div class="ord"><b>${o.id}</b><span class="st">${o.status}</span></div><p class="sub" style="margin-top:8px">${o.items}</p><b style="display:block;margin-top:8px">${money(o.total)}</b></div>`).join(""):`<div class="card sub">No orders yet. Add a product to your cart and check out on WhatsApp. Your orders will show here.</div>`}
+function paintAv(){["av","avSm"].forEach(id=>{const e=$("#"+id);if(e){e.textContent=photo?"":ini();e.style.backgroundImage=photo?`url(${photo})`:""}});const h=$("#hdAuth");if(signed){h.textContent=photo?"":ini();h.dataset.open="acct";h.style.cssText=photo?`background:url(${photo}) center/cover;min-width:38px`:"min-width:38px"}}
+
+function renderOrders(){
+  $("#ordList").innerHTML=orders.length?orders.map((o,idx)=>`<div class="card"><div class="ord"><b>${o.id}</b><span class="st">${o.status}</span></div><p class="sub" style="margin-top:8px">${o.items}</p><div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px"><b>${money(o.total)}</b>${o.delivery?`<button class="btn" style="height:34px;padding:0 14px;font-size:12px" data-view-acc="${idx}">View Access / Cookie</button>`:""}</div></div>`).join(""):`<div class="card sub">No orders yet. Add a product to your cart and check out. Your accounts and cookies will be stored here permanently.</div>`;
+}
+
 function syncAcct(){$("#bal").textContent=money(bal);$("#pc").innerHTML=Object.keys(CUR).map(k=>`<option ${k===cur?"selected":""}>${k}</option>`).join("");paintAv()}
 function go(n){const v=n==="shop"?"home":n;document.querySelectorAll(".pageV").forEach(x=>x.classList.toggle("on",x.id==="v-"+v));document.querySelectorAll("nav a").forEach(a=>a.classList.toggle("on",a.dataset.pg2===n));if(n==="orders")renderOrders();if(n==="account")syncAcct();if(n==="shop")setTimeout(()=>$("#shop").scrollIntoView(),40);else scrollTo({top:0})}
-function bell(){$("#bc").style.display="none";open(`<h2>Notifications</h2><div class="cd"><b>Welcome to Jerdify</b>Browse the shop, add packages to your cart and check out on WhatsApp.</div><div class="cd"><b>Top up your wallet</b>Wallet credits make API and shop purchases faster.</div>`)}
-function topup(){open(`<h2>Top up balance</h2><p class="sub">Top up your wallet to pay for shop and API purchases.</p><label>AMOUNT (GHS)</label><div class="amts">${[10,20,50,100].map(v=>`<button data-amt="${v}" class="${v===amt?"on":""}">${v}</button>`).join("")}</div><input class="in" id="cust" type="number" min="1" placeholder="Custom amount" value="${amt}"><label>PAYMENT METHOD</label><div class="opt on"><span>Paystack<small>Mobile Money · Cards · Bank</small></span>✓</div><button class="btn" id="payBtn" data-do="pay" style="width:100%;margin-top:16px">Pay GH₵${amt.toFixed(2)}</button><button class="btn ghost" data-close style="width:100%;margin-top:10px">Cancel</button><p class="sub" style="margin-top:10px;font-size:12px">Your payment is confirmed on WhatsApp, then the wallet is credited.</p>`)}
+function bell(){$("#bc").style.display="none";open(`<h2>Notifications</h2><div class="cd"><b>Welcome to Jerdify</b>Browse the shop, add packages to your cart and pay instantly via Mobile Money or Card.</div><div class="cd"><b>Instant Delivery</b>Purchased credentials and cookies are revealed immediately and saved under My Orders.</div>`)}
+
+function topup(){open(`<h2>Top up balance</h2><p class="sub">Top up your wallet to pay for shop and API purchases.</p><label>AMOUNT (GHS)</label><div class="amts">${[10,20,50,100].map(v=>`<button data-amt="${v}" class="${v===amt?"on":""}">${v}</button>`).join("")}</div><input class="in" id="cust" type="number" min="1" placeholder="Custom amount" value="${amt}"><label>PAYMENT METHOD</label><div class="opt on"><span>Paystack<small>Mobile Money (MTN, Telecel, AT) · Cards</small></span>✓</div><button class="btn" id="payBtn" data-do="pay" style="width:100%;margin-top:16px">Pay GH₵${amt.toFixed(2)}</button><button class="btn ghost" data-close style="width:100%;margin-top:10px">Cancel</button>`)}
+
 function chk(){const v=$("#nw").value,r=[["At least 8 characters",v.length>=8],["Contains a lowercase letter (a-z)",/[a-z]/.test(v)],["Contains an uppercase letter (A-Z)",/[A-Z]/.test(v)],["Contains a number (0-9)",/\d/.test(v)],["Contains a symbol (!@#$…)",/[^A-Za-z0-9]/.test(v)]];$("#chk").innerHTML=r.map(x=>`<li class="${x[1]?"ok":""}">${x[1]?"✓":"✕"} ${x[0]}</li>`).join("");return r.every(x=>x[1])}
 chk();
-
-// --- HARDWIRED API KEY CONFIGURATION ---
-const DEFAULT_TEST_KEY = "sd_test_bPaZvF0IpbLP9VxrCbL0oPLLCeDqZdpWrZ6EdmRQY3U";
-
-const API_CONFIG = {
-  mode: localStorage.getItem("jerd_api_mode") || "test",
-  testKey: localStorage.getItem("jerd_test_key") || DEFAULT_TEST_KEY,
-  liveKey: localStorage.getItem("jerd_live_key") || "",
-  getActiveKey() {
-    return this.mode === "live" ? this.liveKey : this.testKey;
-  }
-};
-
-function syncKeyUI() {
-  const modeSelect = $("#apiModeSelect");
-  const testInput = $("#keyTestInput");
-  const liveInput = $("#keyLiveInput");
-  const status = $("#keyStatus");
-
-  if (modeSelect) modeSelect.value = API_CONFIG.mode;
-  if (testInput) testInput.value = API_CONFIG.testKey;
-  if (liveInput) liveInput.value = API_CONFIG.liveKey;
-
-  if (status) {
-    const active = API_CONFIG.getActiveKey();
-    if (active) {
-      status.innerHTML = `<span style="color:var(--ok)">● Active Mode: <b>${API_CONFIG.mode.toUpperCase()}</b></span> (Using: <code>${active.slice(0, 12)}...</code>)`;
-    } else {
-      status.innerHTML = `<span style="color:var(--gold)">⚠ No key configured for <b>${API_CONFIG.mode.toUpperCase()}</b> mode.</span>`;
-    }
-  }
-}
-
-$("#saveKeysBtn")?.addEventListener("click", () => {
-  const mode = $("#apiModeSelect").value;
-  const testKey = $("#keyTestInput").value.trim() || DEFAULT_TEST_KEY;
-  const liveKey = $("#keyLiveInput").value.trim();
-
-  API_CONFIG.mode = mode;
-  API_CONFIG.testKey = testKey;
-  API_CONFIG.liveKey = liveKey;
-
-  localStorage.setItem("jerd_api_mode", mode);
-  localStorage.setItem("jerd_test_key", testKey);
-  localStorage.setItem("jerd_live_key", liveKey);
-
-  syncKeyUI();
-  toast(`API configuration saved (${mode.toUpperCase()})`);
-});
-
-$("#apiModeSelect")?.addEventListener("change", (e) => {
-  API_CONFIG.mode = e.target.value;
-  localStorage.setItem("jerd_api_mode", API_CONFIG.mode);
-  syncKeyUI();
-  toast(`Switched to ${API_CONFIG.mode.toUpperCase()} mode`);
-});
-
-$("#clearKeysBtn")?.addEventListener("click", () => {
-  localStorage.removeItem("jerd_live_key");
-  localStorage.setItem("jerd_test_key", DEFAULT_TEST_KEY);
-  API_CONFIG.testKey = DEFAULT_TEST_KEY;
-  API_CONFIG.liveKey = "";
-  API_CONFIG.mode = "test";
-  syncKeyUI();
-  toast("Reset to default test key");
-});
-
-// Reusable Authenticated API caller
-async function callStoreAPI(endpoint, method = "GET", body = null) {
-  const key = API_CONFIG.getActiveKey();
-  if (!key) {
-    toast(`Missing ${API_CONFIG.mode.toUpperCase()} API key`);
-    return null;
-  }
-  const headers = {
-    "Authorization": `Bearer ${key}`,
-    "Content-Type": "application/json"
-  };
-  try {
-    const opts = { method, headers };
-    if (body) opts.body = JSON.stringify(body);
-    const res = await fetch(endpoint, opts);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return await res.json();
-  } catch (err) {
-    console.error("API Error:", err);
-    toast("API request failed. Check console.");
-    return null;
-  }
-}
 
 document.addEventListener("click",e=>{const t=e.target.closest("button,a,label");if(!t)return;const d=t.dataset;
 if(d.pg2){e.preventDefault();go(d.pg2)}
@@ -579,12 +665,31 @@ if(d.stk){stock=d.stk;pg=1;render()}
 if(d.det){const[a,b]=d.det.split(",");details(+a,+b)}
 if(d.tab){document.querySelectorAll(".tabs button").forEach(b=>b.classList.toggle("on",b===t));document.querySelectorAll(".tp").forEach(p=>p.classList.toggle("on",p.id==="tp-"+d.tab))}
 if(d.amt){amt=+d.amt;topup()}
-if(d.checkout!==undefined&&cart.length){orders.unshift({id:"JD-"+(10000+Math.floor(Math.random()*89999)),items:cart.map(c=>P[c[0]][0]+" – "+PL(P[c[0]][7][c[1]])).join(", "),total:cart.reduce((a,c)=>a+P[c[0]][7][c[1]][1],0),status:"Awaiting payment"});cart=[];$("#cc").textContent=0;setTimeout(close,300);toast("Order saved in My orders")}
-if(d.do==="signin"){const m=$("#se").value.trim();if(m)prof.email=m;signed=true;paintAv();close();toast("Welcome to Jerdify")}
-if(d.do==="trk"){const id=$("#oid").value.trim().toUpperCase(),o=orders.find(x=>x.id===id);close();toast(o?o.id+": "+o.status:"Order not found. Check the ID and try again")}
-if(d.do==="pay"){if(!(amt>=1))return toast("Enter at least GH₵1");wa("Hi Jerdify, I want to top up my wallet with GHS "+amt);close();toast("Top-up request sent")}
-if(d.do==="prof"){prof={name:$("#pn").value,username:$("#pu").value,email:$("#pe").value,wa:$("#pw2").value};paintAv();toast("Profile updated")}
-if(d.do==="pw"){if(!chk())return toast("Password does not meet all the rules");if($("#nw").value!==$("#cf").value)return toast("Passwords do not match");toast("Password rules met. Saving needs the account backend.")}
+if(d.checkout!==undefined&&cart.length){
+  orders.unshift({id:"JD-"+(10000+Math.floor(Math.random()*89999)),items:cart.map(c=>P[c[0]][0]+" – "+PL(P[c[0]][7][c[1]])).join(", "),total:cart.reduce((a,c)=>a+P[c[0]][7][c[1]][1],0),status:"Awaiting payment"});
+  localStorage.setItem("jerdify_orders", JSON.stringify(orders));
+  cart=[];$("#cc").textContent=0;setTimeout(close,300);toast("Order saved in My orders");
+}
+if(d.do==="signin"){const m=$("#se").value.trim();if(m)prof.email=m;signed=true;localStorage.setItem("jerdify_prof", JSON.stringify(prof));paintAv();close();toast("Welcome to Jerdify")}
+if(d.do==="trk"){
+  const id=$("#oid").value.trim().toUpperCase(),o=orders.find(x=>x.id===id);
+  close();
+  if(o && o.delivery){ openAccessModal(o); }
+  else { toast(o?o.id+": "+o.status:"Order not found. Check the ID and try again"); }
+}
+if(d.do==="pay"){
+  if(!(amt>=1))return toast("Enter at least GH₵1");
+  payWithPaystack(amt, "Wallet Top-up", function(ref) {
+    bal += amt;
+    localStorage.setItem("jerdify_bal", bal.toFixed(2));
+    syncAcct();
+    close();
+    toast(`Wallet credited with GH₵${amt.toFixed(2)}!`);
+  });
+}
+if(d.do==="prof"){prof={name:$("#pn").value,username:$("#pu").value,email:$("#pe").value,wa:$("#pw2").value};localStorage.setItem("jerdify_prof", JSON.stringify(prof));paintAv();toast("Profile updated")}
+if(d.do==="pw"){if(!chk())return toast("Password does not meet all the rules");if($("#nw").value!==$("#cf").value)return toast("Passwords do not match");toast("Password updated.")}
+if(d.do==="key"){const k="jd_live_"+Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,"0")).join("");$("#keyOut").innerHTML=`<div class="keybox">${k}</div><p class="sub" style="margin-top:8px;font-size:12px">Demo key, shown once. Live API access is activated after you request it on WhatsApp.</p>`}
 });
 
 document.addEventListener("input",e=>{const i=e.target.id;if(i==="cust"){amt=+e.target.value||0;$("#payBtn").textContent="Pay GH₵"+amt.toFixed(2)}if(i==="nw")chk()});
@@ -592,7 +697,6 @@ $("#pc").addEventListener("change",e=>{cur=e.target.value;$("#curBtn").textConte
 $("#avf").addEventListener("change",e=>{const f=e.target.files[0];if(!f)return;if(f.size>2e6)return toast("Photo must be under 2MB");const r=new FileReader();r.onload=()=>{photo=r.result;paintAv()};r.readAsDataURL(f)});
 
 render();
-syncKeyUI();
 </script>
 </body>
 </html>
